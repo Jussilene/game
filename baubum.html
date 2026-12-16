@@ -1,0 +1,874 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Baú Bum!</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: radial-gradient(circle at 50% 20%, #4b3a78, #241b3d);
+    color: #4a3b5c; font-family: system-ui, sans-serif;
+    min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    user-select: none;
+  }
+  button { font: inherit; cursor: pointer; }
+
+  /* ---------- Menu ---------- */
+  #menu { width: min(760px, 96vw); }
+  .painel { background: #fff8ef; border-radius: 22px; padding: 22px 26px; box-shadow: 0 10px 30px rgba(0,0,0,0.35); }
+  .topo { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+  .topo h1 { font-size: 2.2rem; color: #ff6f61; text-shadow: 2px 2px 0 #ffd166; }
+  .moedas { background: #ffe9a8; border-radius: 999px; padding: 6px 16px; font-weight: bold; font-size: 1.2rem; }
+  .abas { display: flex; gap: 8px; margin-bottom: 16px; }
+  .abas button { flex: 1; border: none; border-radius: 12px; padding: 10px; font-weight: bold; background: #efe3f7; color: #6b5a80; }
+  .abas button.ativa { background: #b48cff; color: #fff; }
+  .aba { display: none; min-height: 320px; }
+  .aba > p { margin-bottom: 12px; }
+  #listaFases { display: flex; flex-direction: column; gap: 8px; }
+  #listaFases button {
+    border: none; border-radius: 12px; padding: 12px 18px; font-weight: bold; font-size: 1.05rem;
+    background: #ffd166; color: #4a3b5c; display: flex; justify-content: space-between; transition: transform .1s;
+  }
+  #listaFases button:hover:not(:disabled) { transform: scale(1.02); background: #ffc23d; }
+  #listaFases button:disabled { background: #e8e1ee; color: #aaa0b8; cursor: not-allowed; }
+  #heroiAtual { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; background: #f3ecfa; border-radius: 14px; padding: 8px 14px; }
+
+  .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; max-height: 360px; overflow-y: auto; padding: 4px; }
+  .card {
+    background: #fff; border-radius: 14px; border: 3px solid #ddd; padding: 6px; text-align: center;
+    cursor: pointer; transition: transform .1s; font-size: 0.85rem;
+  }
+  .card:hover { transform: translateY(-3px); }
+  .card.selecionado { box-shadow: 0 0 0 4px #ff6f61; }
+  .card .nome { font-weight: bold; }
+  .card .rar { font-weight: bold; font-size: 0.8rem; }
+  .card .stats { margin-top: 2px; }
+
+  #btnInvocar {
+    border: none; border-radius: 16px; padding: 14px 30px; font-size: 1.3rem; font-weight: bold;
+    background: linear-gradient(135deg, #ff8fab, #b48cff); color: #fff; box-shadow: 0 4px 0 #8a5fd6;
+  }
+  #btnInvocar:active { transform: translateY(3px); box-shadow: 0 1px 0 #8a5fd6; }
+  #abaInvocar { text-align: center; }
+  #resultadoInvocar { margin: 16px auto; min-height: 190px; display: flex; justify-content: center; align-items: center; }
+  #resultadoInvocar .card { width: 170px; font-size: 1rem; cursor: default; animation: surgir .6s ease-out; }
+  @keyframes surgir { 0% { transform: scale(0) rotate(-20deg); } 70% { transform: scale(1.15) rotate(4deg); } 100% { transform: scale(1); } }
+  #chances { font-size: 0.85rem; opacity: 0.8; }
+  .mini { margin-top: 14px; font-size: 0.85rem; opacity: 0.7; text-align: center; }
+
+  /* ---------- Jogo ---------- */
+  #jogoArea { display: none; flex-direction: column; align-items: center; gap: 8px; }
+  #hud {
+    background: #fff8ef; border-radius: 14px; padding: 8px 18px; font-weight: bold;
+    display: flex; gap: 18px; flex-wrap: wrap; justify-content: center;
+  }
+  .canvasWrap { position: relative; }
+  canvas#tela { display: block; border-radius: 14px; max-width: 96vw; height: auto; box-shadow: 0 8px 24px rgba(0,0,0,0.4); }
+  #mensagem {
+    position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center;
+    background: rgba(36,27,61,0.65); color: #fff; text-align: center; border-radius: 14px;
+    font-size: 2rem; font-weight: bold; line-height: 1.6;
+  }
+  #mensagem small { font-size: 1.05rem; font-weight: normal; }
+</style>
+</head>
+<body>
+
+<div id="menu">
+  <div class="painel">
+    <div class="topo">
+      <h1>💣 Baú Bum!</h1>
+      <div class="moedas">🪙 <span class="valorMoedas">0</span></div>
+    </div>
+    <div class="abas">
+      <button data-aba="fases" class="ativa">🗺️ Fases</button>
+      <button data-aba="herois">🧸 Meus Heróis</button>
+      <button data-aba="invocar">✨ Invocar</button>
+    </div>
+    <div id="abaFases" class="aba">
+      <div id="heroiAtual"></div>
+      <div id="listaFases"></div>
+    </div>
+    <div id="abaHerois" class="aba">
+      <p>Clique em um herói para jogar com ele.</p>
+      <div id="listaHerois" class="grade"></div>
+    </div>
+    <div id="abaInvocar" class="aba">
+      <p>Invoque um herói surpresa! Cada um tem forma, cor e poderes diferentes.</p>
+      <button id="btnInvocar"></button>
+      <div id="resultadoInvocar"></div>
+      <div id="chances"></div>
+    </div>
+    <p class="mini">Mover: setas / WASD &nbsp;•&nbsp; Bomba: Espaço &nbsp;•&nbsp; Menu: Esc</p>
+  </div>
+</div>
+
+<div id="jogoArea">
+  <div id="hud"></div>
+  <div class="canvasWrap">
+    <canvas id="tela"></canvas>
+    <div id="mensagem"></div>
+  </div>
+</div>
+
+<script>
+// =====================================================================
+//  CONFIGURAÇÕES — mexa aqui para mudar o jogo!
+// =====================================================================
+
+// Fases: chao = 2 cores do piso | parede = cor dos blocos fixos
+// densidade = quantos baús (0 a 1) | baus = chance de cada tipo | monstros = quantos de cada
+const FASES = [
+  { nome: 'Jardim Florido',     chao: ['#b5e48c', '#a9dc7e'], parede: '#8d99ae', densidade: 0.5,
+    baus: { madeira: 1 }, monstros: { geleia: 3 } },
+  { nome: 'Praia Ensolarada',   chao: ['#ffe9b8', '#fbe2a6'], parede: '#d4a373', densidade: 0.55,
+    baus: { madeira: 0.7, prata: 0.3 }, monstros: { geleia: 3, morcego: 1 } },
+  { nome: 'Montanha de Neve',   chao: ['#f1f7ff', '#e3eefc'], parede: '#94a9c9', densidade: 0.6,
+    baus: { madeira: 0.5, prata: 0.4, ouro: 0.1 }, monstros: { geleia: 2, morcego: 2, rocha: 1 } },
+  { nome: 'Reino dos Doces',    chao: ['#ffe3f1', '#ffd6ea'], parede: '#e5a3c4', densidade: 0.6,
+    baus: { madeira: 0.3, prata: 0.5, ouro: 0.2 }, monstros: { geleia: 3, morcego: 3, rocha: 1 } },
+  { nome: 'Vulcão Borbulhante', chao: ['#6b5656', '#634f4f'], parede: '#3d3030', densidade: 0.65,
+    baus: { prata: 0.6, ouro: 0.4 }, monstros: { geleia: 2, morcego: 3, rocha: 3 } },
+];
+
+const TIPOS_BAU = {
+  madeira: { hp: 1, moedas: [2, 4],   cor: '#d9975b', tampa: '#b8743d' },
+  prata:   { hp: 2, moedas: [5, 8],   cor: '#d5dde8', tampa: '#aab6c6' },
+  ouro:    { hp: 3, moedas: [10, 16], cor: '#ffd447', tampa: '#e6ae1f' },
+};
+
+const TIPOS_MONSTRO = {
+  geleia:  { vel: 1.8, hp: 1, cor: '#b48cff', moedas: 5 },
+  morcego: { vel: 3.2, hp: 1, cor: '#7d6b91', moedas: 8 },
+  rocha:   { vel: 1.2, hp: 3, cor: '#a3a3a3', moedas: 15 },
+};
+
+// Heróis
+const FORMAS = ['bolinha', 'quadradinho', 'triangulo', 'estrela', 'fantasma', 'gota', 'cogumelo', 'gatinho'];
+const NOMES_FORMA = {
+  bolinha: 'Bolinha', quadradinho: 'Quadradinho', triangulo: 'Triângulo', estrela: 'Estrelinha',
+  fantasma: 'Fantasminha', gota: 'Gotinha', cogumelo: 'Cogumelo', gatinho: 'Gatinho',
+};
+const ADJETIVOS = ['Feliz', 'Valente', 'Sapeca', 'Fofo', 'Turbo', 'Sonhador', 'Risonho', 'Corajoso', 'Dorminhoco', 'Elétrico'];
+const CORES = ['#ffd966', '#ff8fab', '#8fd3ff', '#a8e06a', '#c8a2ff', '#ffb36b', '#7fe0c8', '#ff7b7b', '#f9f3e6'];
+const RARIDADES = [
+  { nome: 'Comum',    chance: 0.55, cor: '#8a96a3' },
+  { nome: 'Raro',     chance: 0.28, cor: '#3d8bff' },
+  { nome: 'Épico',    chance: 0.13, cor: '#a04dff' },
+  { nome: 'Lendário', chance: 0.04, cor: '#f0a000' },
+];
+const MAX_STAT = { vel: 5, bombas: 4, alcance: 5, vidas: 4 };
+const CUSTO_INVOCAR = 150;
+
+// =====================================================================
+//  Salvar progresso (fica guardado no navegador)
+// =====================================================================
+const SAVE_KEY = 'bauBumSave';
+function novoSave() {
+  return {
+    moedas: 200, faseLiberada: 0, ativo: 1, proxId: 2,
+    herois: [{ id: 1, nome: 'Bolinha Valente', forma: 'bolinha', cor: '#ffd966', raridade: 0, vel: 2, bombas: 1, alcance: 2, vidas: 2 }],
+  };
+}
+let save = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null') || novoSave();
+function salvar() {
+  localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+  document.querySelectorAll('.valorMoedas').forEach(e => e.textContent = save.moedas);
+}
+const heroiAtivo = () => save.herois.find(h => h.id === save.ativo) || save.herois[0];
+
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+const rand = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+function sortearPeso(pesos) { // { nome: peso }
+  let r = Math.random() * Object.values(pesos).reduce((a, b) => a + b, 0);
+  for (const [k, p] of Object.entries(pesos)) { if ((r -= p) < 0) return k; }
+  return Object.keys(pesos)[0];
+}
+
+function gerarHeroi() {
+  let r = Math.random(), raridade = 0;
+  for (let i = 0, acc = 0; i < RARIDADES.length; i++) { acc += RARIDADES[i].chance; if (r < acc) { raridade = i; break; } }
+  const forma = pick(FORMAS);
+  const h = { id: save.proxId++, forma, cor: pick(CORES), raridade, nome: `${NOMES_FORMA[forma]} ${pick(ADJETIVOS)}`,
+              vel: 1, bombas: 1, alcance: 1, vidas: 1 };
+  let pontos = 3 + raridade * 2; // heróis mais raros ganham mais pontos de poder
+  while (pontos > 0) {
+    const s = pick(Object.keys(MAX_STAT));
+    if (h[s] < MAX_STAT[s]) { h[s]++; pontos--; }
+  }
+  return h;
+}
+
+// =====================================================================
+//  Desenho dos bonequinhos (cada forma é desenhada com código)
+// =====================================================================
+const ROSTO = {
+  bolinha: { y: 0, e: 1 }, quadradinho: { y: 0, e: 1 }, triangulo: { y: 0.14, e: 0.8 }, estrela: { y: 0.06, e: 0.75 },
+  fantasma: { y: -0.04, e: 1 }, gota: { y: 0.14, e: 0.9 }, cogumelo: { y: 0.2, e: 0.75 }, gatinho: { y: 0.06, e: 1 },
+};
+
+function caminhoForma(c, forma, s) {
+  c.beginPath();
+  switch (forma) {
+    case 'bolinha': c.arc(0, 0, s * 0.42, 0, Math.PI * 2); break;
+    case 'quadradinho': c.roundRect(-s * 0.38, -s * 0.38, s * 0.76, s * 0.76, s * 0.14); break;
+    case 'triangulo':
+      c.moveTo(0, -s * 0.46); c.lineTo(s * 0.46, s * 0.38); c.lineTo(-s * 0.46, s * 0.38); c.closePath(); break;
+    case 'estrela':
+      for (let i = 0; i < 10; i++) {
+        const r = i % 2 ? s * 0.24 : s * 0.5, a = (i * Math.PI) / 5 - Math.PI / 2;
+        c.lineTo(Math.cos(a) * r, Math.sin(a) * r + s * 0.04);
+      }
+      c.closePath(); break;
+    case 'fantasma':
+      c.arc(0, -s * 0.05, s * 0.36, Math.PI, 0);
+      c.lineTo(s * 0.36, s * 0.38);
+      for (let i = 0; i < 4; i++) {
+        c.quadraticCurveTo(s * 0.36 - (i + 0.5) * s * 0.18, i % 2 ? s * 0.48 : s * 0.28, s * 0.36 - (i + 1) * s * 0.18, s * 0.38);
+      }
+      c.closePath(); break;
+    case 'gota':
+      c.arc(0, s * 0.12, s * 0.34, -0.15 * Math.PI, 1.15 * Math.PI); c.lineTo(0, -s * 0.48); c.closePath(); break;
+    case 'gatinho':
+      c.moveTo(-s * 0.36, -s * 0.12); c.lineTo(-s * 0.3, -s * 0.46); c.lineTo(-s * 0.08, -s * 0.3);
+      c.lineTo(s * 0.08, -s * 0.3); c.lineTo(s * 0.3, -s * 0.46); c.lineTo(s * 0.36, -s * 0.12);
+      c.arc(0, s * 0.05, s * 0.38, -0.15 * Math.PI, 1.15 * Math.PI); c.closePath(); break;
+  }
+}
+
+function desenharRosto(c, s, fy, e, dir) {
+  c.save();
+  c.translate((dir?.x || 0) * s * 0.05, s * fy + (dir?.y || 0) * s * 0.03);
+  c.scale(e, e);
+  c.fillStyle = 'rgba(255,120,150,0.55)';
+  for (const l of [-1, 1]) { c.beginPath(); c.ellipse(l * s * 0.22, s * 0.08, s * 0.06, s * 0.04, 0, 0, Math.PI * 2); c.fill(); }
+  for (const l of [-1, 1]) {
+    c.fillStyle = '#2b2233'; c.beginPath(); c.arc(l * s * 0.12, -s * 0.02, s * 0.055, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#fff'; c.beginPath(); c.arc(l * s * 0.12 + s * 0.018, -s * 0.04, s * 0.02, 0, Math.PI * 2); c.fill();
+  }
+  c.strokeStyle = '#2b2233'; c.lineWidth = s * 0.035; c.lineCap = 'round';
+  c.beginPath(); c.arc(0, s * 0.05, s * 0.05, 0.15 * Math.PI, 0.85 * Math.PI); c.stroke();
+  c.restore();
+}
+
+function desenharHeroi(c, h, x, y, s, { t = 0, andando = false, dir = { x: 0, y: 1 } } = {}) {
+  c.save();
+  c.translate(x, y);
+  c.fillStyle = 'rgba(0,0,0,0.18)';
+  c.beginPath(); c.ellipse(0, s * 0.44, s * 0.3, s * 0.08, 0, 0, Math.PI * 2); c.fill();
+  const pulo = andando ? Math.abs(Math.sin(t * 14)) * s * 0.08 : Math.sin(t * 3) * s * 0.015;
+  c.translate(0, -pulo);
+  c.lineWidth = Math.max(1.5, s * 0.05); c.strokeStyle = '#4a3b5c'; c.lineJoin = 'round';
+
+  if (h.forma === 'cogumelo') {
+    c.fillStyle = '#fff3dc';
+    c.beginPath(); c.roundRect(-s * 0.24, -s * 0.02, s * 0.48, s * 0.44, s * 0.12); c.fill(); c.stroke();
+    c.fillStyle = h.cor;
+    c.beginPath(); c.ellipse(0, -s * 0.02, s * 0.48, s * 0.38, 0, Math.PI, 0); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = '#fff';
+    for (const [dx, dy, r] of [[-0.22, -0.18, 0.07], [0.12, -0.26, 0.08], [0.28, -0.1, 0.05]]) {
+      c.beginPath(); c.arc(dx * s, dy * s, r * s, 0, Math.PI * 2); c.fill();
+    }
+  } else {
+    caminhoForma(c, h.forma, s);
+    c.fillStyle = h.cor; c.fill(); c.stroke();
+    c.fillStyle = 'rgba(255,255,255,0.45)';
+    c.beginPath(); c.ellipse(-s * 0.12, -s * 0.12, s * 0.08, s * 0.05, -0.6, 0, Math.PI * 2); c.fill();
+  }
+  const r = ROSTO[h.forma];
+  desenharRosto(c, s, r.y, r.e, dir);
+  c.restore();
+}
+
+function desenharMonstro(c, m, x, y, s, t) {
+  const tipo = TIPOS_MONSTRO[m.tipo];
+  c.save();
+  c.translate(x, y);
+  if (m.hit > 0 && Math.floor(m.hit * 20) % 2) c.globalAlpha = 0.4;
+  c.fillStyle = 'rgba(0,0,0,0.18)';
+  c.beginPath(); c.ellipse(0, s * 0.42, s * 0.28, s * 0.07, 0, 0, Math.PI * 2); c.fill();
+  c.lineWidth = 2; c.strokeStyle = '#3a2d4a'; c.fillStyle = tipo.cor;
+
+  if (m.tipo === 'geleia') {
+    const sq = Math.sin(t * 8 + m.fase) * 0.06;
+    c.scale(1 + sq, 1 - sq);
+    c.beginPath();
+    c.moveTo(-s * 0.4, s * 0.38);
+    c.quadraticCurveTo(-s * 0.44, -s * 0.42, 0, -s * 0.4);
+    c.quadraticCurveTo(s * 0.44, -s * 0.42, s * 0.4, s * 0.38);
+    c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = '#fff'; c.beginPath(); c.arc(0, -s * 0.02, s * 0.15, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = '#2b2233'; c.beginPath(); c.arc(m.dir.x * s * 0.05, -s * 0.02 + m.dir.y * s * 0.05, s * 0.07, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.moveTo(-s * 0.15, -s * 0.24); c.lineTo(s * 0.15, -s * 0.18); c.stroke(); // sobrancelha brava
+  } else if (m.tipo === 'morcego') {
+    c.translate(0, Math.sin(t * 5 + m.fase) * s * 0.06 - s * 0.08);
+    const f = Math.sin(t * 20) * 0.15;
+    for (const l of [-1, 1]) {
+      c.beginPath(); c.moveTo(l * s * 0.15, 0); c.lineTo(l * s * 0.5, -s * (0.25 + f)); c.lineTo(l * s * 0.38, s * 0.12); c.closePath();
+      c.fill(); c.stroke();
+    }
+    c.beginPath(); c.arc(0, 0, s * 0.24, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = '#ff5e7e';
+    for (const l of [-1, 1]) { c.beginPath(); c.arc(l * s * 0.09, -s * 0.03, s * 0.05, 0, Math.PI * 2); c.fill(); }
+  } else if (m.tipo === 'rocha') {
+    c.beginPath(); c.roundRect(-s * 0.38, -s * 0.34, s * 0.76, s * 0.72, s * 0.16); c.fill(); c.stroke();
+    c.beginPath(); c.moveTo(s * 0.1, -s * 0.34); c.lineTo(s * 0.18, -s * 0.18); c.lineTo(s * 0.08, -s * 0.1); c.stroke(); // rachadura
+    c.fillStyle = '#2b2233';
+    for (const l of [-1, 1]) { c.beginPath(); c.arc(l * s * 0.13, s * 0.02, s * 0.06, 0, Math.PI * 2); c.fill(); }
+    c.beginPath(); c.moveTo(-s * 0.22, -s * 0.12); c.lineTo(-s * 0.05, -s * 0.06); c.moveTo(s * 0.22, -s * 0.12); c.lineTo(s * 0.05, -s * 0.06); c.stroke();
+    c.fillStyle = '#ff5e7e'; // vidas restantes
+    for (let i = 0; i < m.hp; i++) { c.beginPath(); c.arc((i - (m.hp - 1) / 2) * s * 0.16, -s * 0.48, s * 0.05, 0, Math.PI * 2); c.fill(); }
+  }
+  c.restore();
+}
+
+// =====================================================================
+//  Sons (gerados pelo navegador)
+// =====================================================================
+let audio;
+function som(f1, f2, dur = 0.15, tipo = 'sine', atraso = 0, vol = 0.12) {
+  try {
+    audio ??= new AudioContext();
+    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + atraso;
+    o.type = tipo;
+    o.frequency.setValueAtTime(f1, t);
+    o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g).connect(audio.destination);
+    o.start(t); o.stop(t + dur);
+  } catch {}
+}
+
+// =====================================================================
+//  Menu
+// =====================================================================
+const $ = id => document.getElementById(id);
+const ABAS = { fases: 'abaFases', herois: 'abaHerois', invocar: 'abaInvocar' };
+document.querySelectorAll('.abas button').forEach(b => b.onclick = () => mostrarAba(b.dataset.aba));
+
+function mostrarAba(nome) {
+  document.querySelectorAll('.abas button').forEach(b => b.classList.toggle('ativa', b.dataset.aba === nome));
+  for (const [k, id] of Object.entries(ABAS)) $(id).style.display = k === nome ? 'block' : 'none';
+  if (nome === 'fases') renderFases();
+  if (nome === 'herois') renderHerois();
+  if (nome === 'invocar') renderInvocar();
+}
+
+const statsTexto = h => `⚡${h.vel} 💣${h.bombas} 🔥${h.alcance} ❤️${h.vidas}`;
+
+function cardHeroi(h, tamanho = 96) {
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.style.borderColor = RARIDADES[h.raridade].cor;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = tamanho;
+  desenharHeroi(cv.getContext('2d'), h, tamanho / 2, tamanho / 2, tamanho * 0.75);
+  card.append(cv);
+  card.insertAdjacentHTML('beforeend',
+    `<div class="nome">${h.nome}</div>
+     <div class="rar" style="color:${RARIDADES[h.raridade].cor}">${RARIDADES[h.raridade].nome}</div>
+     <div class="stats">${statsTexto(h)}</div>`);
+  return card;
+}
+
+function renderFases() {
+  const h = heroiAtivo();
+  const box = $('heroiAtual');
+  box.innerHTML = '';
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 60;
+  desenharHeroi(cv.getContext('2d'), h, 30, 30, 46);
+  box.append(cv);
+  box.insertAdjacentHTML('beforeend',
+    `<div><b>Jogando com: ${h.nome}</b> <span style="color:${RARIDADES[h.raridade].cor}">(${RARIDADES[h.raridade].nome})</span><br>${statsTexto(h)}</div>`);
+
+  const lista = $('listaFases');
+  lista.innerHTML = '';
+  FASES.forEach((f, i) => {
+    const b = document.createElement('button');
+    const liberada = i <= save.faseLiberada;
+    b.disabled = !liberada;
+    b.innerHTML = `<span>${liberada ? '' : '🔒 '}Fase ${i + 1}: ${f.nome}</span><span>${Object.keys(f.monstros).map(nomeMonstro).join(' ')}</span>`;
+    b.onclick = () => iniciarFase(i);
+    lista.append(b);
+  });
+}
+const nomeMonstro = m => ({ geleia: '🟣', morcego: '🦇', rocha: '🪨' }[m]);
+
+function renderHerois() {
+  const grade = $('listaHerois');
+  grade.innerHTML = '';
+  [...save.herois].sort((a, b) => b.raridade - a.raridade).forEach(h => {
+    const card = cardHeroi(h);
+    if (h.id === save.ativo) card.classList.add('selecionado');
+    card.onclick = () => { save.ativo = h.id; salvar(); renderHerois(); som(600, 900, 0.1); };
+    grade.append(card);
+  });
+}
+
+function renderInvocar() {
+  $('btnInvocar').textContent = `✨ Invocar herói (${CUSTO_INVOCAR} 🪙)`;
+  $('chances').textContent = 'Chances: ' + RARIDADES.map(r => `${r.nome} ${Math.round(r.chance * 100)}%`).join(' • ');
+}
+
+$('btnInvocar').onclick = () => {
+  const res = $('resultadoInvocar');
+  if (save.moedas < CUSTO_INVOCAR) {
+    res.innerHTML = '<p>Moedas insuficientes! 🪙<br>Jogue as fases e quebre baús para ganhar mais.</p>';
+    som(300, 200, 0.2, 'square');
+    return;
+  }
+  save.moedas -= CUSTO_INVOCAR;
+  const h = gerarHeroi();
+  save.herois.push(h);
+  salvar();
+  res.innerHTML = '';
+  res.append(cardHeroi(h, 130));
+  const notas = [523, 659, 784, 1047, 1319].slice(0, 2 + h.raridade + 1);
+  notas.forEach((f, i) => som(f, f * 1.01, 0.25, 'triangle', i * 0.1));
+};
+
+// =====================================================================
+//  Jogo
+// =====================================================================
+const T = 44, COLS = 15, ROWS = 13;
+const tela = $('tela');
+tela.width = COLS * T;
+tela.height = ROWS * T;
+const ctx = tela.getContext('2d');
+const DIRS4 = [{ x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }];
+
+let estado = 'menu'; // 'menu' | 'jogando' | 'venceu' | 'perdeu'
+let jogo = null;
+
+function iniciarFase(i) {
+  const f = FASES[i];
+  const h = heroiAtivo();
+  const mapa = [], baus = new Map();
+
+  for (let y = 0; y < ROWS; y++) {
+    mapa.push([]);
+    for (let x = 0; x < COLS; x++) {
+      const borda = x === 0 || y === 0 || x === COLS - 1 || y === ROWS - 1;
+      mapa[y].push(borda || (x % 2 === 0 && y % 2 === 0) ? 1 : 0);
+    }
+  }
+  // baús (deixando o cantinho inicial livre)
+  for (let y = 1; y < ROWS - 1; y++) for (let x = 1; x < COLS - 1; x++) {
+    if (mapa[y][x] === 0 && x + y > 3 && Math.random() < f.densidade) {
+      mapa[y][x] = 2;
+      const tipo = sortearPeso(f.baus);
+      baus.set(`${x},${y}`, { tipo, hp: TIPOS_BAU[tipo].hp, max: TIPOS_BAU[tipo].hp, flash: 0 });
+    }
+  }
+  // monstros longe do início
+  const monstros = [];
+  for (const [tipo, qtd] of Object.entries(f.monstros)) {
+    for (let k = 0; k < qtd; k++) {
+      let x, y, tentativas = 0;
+      do { x = rand(1, COLS - 2); y = rand(1, ROWS - 2); tentativas++; }
+      while ((mapa[y][x] === 1 || x + y < 9 || (mapa[y][x] === 2 && tentativas < 200) || monstros.some(m => m.x === x && m.y === y)));
+      if (mapa[y][x] === 2) { mapa[y][x] = 0; baus.delete(`${x},${y}`); }
+      monstros.push({ tipo, x, y, tx: x, ty: y, movendo: false, dir: { x: 0, y: 1 }, hp: TIPOS_MONSTRO[tipo].hp,
+                      hit: 0, espera: Math.random(), fase: Math.random() * 6, morto: false });
+    }
+  }
+
+  jogo = {
+    faseIndex: i, fase: f, heroi: h, mapa, baus, monstros,
+    bombas: [], fogo: [], itens: [], particulas: [], textos: [],
+    portal: null, aviso: null, moedasFase: 0, tempo: 0,
+    jogador: { x: 1, y: 1, tx: 1, ty: 1, movendo: false, dir: { x: 0, y: 1 }, vidas: h.vidas, invul: 1,
+               extraBombas: 0, extraAlcance: 0, extraVel: 0 },
+  };
+  avisar(`Fase ${i + 1}: ${f.nome}`);
+  estado = 'jogando';
+  $('menu').style.display = 'none';
+  $('jogoArea').style.display = 'flex';
+  $('mensagem').style.display = 'none';
+}
+
+function voltarMenu() {
+  estado = 'menu';
+  jogo = null;
+  $('jogoArea').style.display = 'none';
+  $('menu').style.display = 'block';
+  salvar();
+  mostrarAba('fases');
+}
+
+// ----- Atributos do jogador -----
+const maxBombas = () => Math.min(6, jogo.heroi.bombas + jogo.jogador.extraBombas);
+const alcance = () => Math.min(7, jogo.heroi.alcance + jogo.jogador.extraAlcance);
+const velocidade = () => 3 + Math.min(7, jogo.heroi.vel + jogo.jogador.extraVel) * 0.7; // casas por segundo
+
+// ----- Ajudantes do mapa -----
+const bombaEm = (x, y) => jogo.bombas.find(b => b.x === x && b.y === y && !b.explodiu);
+const livre = (x, y) => jogo.mapa[y]?.[x] === 0 && !bombaEm(x, y);
+
+function moverEntidade(e, dt, vel) {
+  if (!e.movendo) return;
+  const dx = e.tx - e.x, dy = e.ty - e.y, d = Math.hypot(dx, dy), passo = vel * dt;
+  if (d <= passo) { e.x = e.tx; e.y = e.ty; e.movendo = false; }
+  else { e.x += (dx / d) * passo; e.y += (dy / d) * passo; }
+}
+
+function avisar(txt) { jogo.aviso = { txt, vida: 2.5 }; }
+function textoFlutuante(x, y, txt, cor = '#ffcf3f') { jogo.textos.push({ x, y, txt, cor, vida: 1 }); }
+function particulas(x, y, cores, n = 12) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, v = 1 + Math.random() * 3;
+    jogo.particulas.push({ x: x * T + T / 2, y: y * T + T / 2, vx: Math.cos(a) * v * 40, vy: Math.sin(a) * v * 40 - 60,
+                           cor: pick(cores), vida: 0.7 });
+  }
+}
+
+// ----- Controles -----
+const DIR_TECLAS = {
+  arrowup: { x: 0, y: -1 }, w: { x: 0, y: -1 }, arrowdown: { x: 0, y: 1 }, s: { x: 0, y: 1 },
+  arrowleft: { x: -1, y: 0 }, a: { x: -1, y: 0 }, arrowright: { x: 1, y: 0 }, d: { x: 1, y: 0 },
+};
+let pilhaTeclas = [];
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if (DIR_TECLAS[k] || k === ' ') e.preventDefault();
+  if (DIR_TECLAS[k] && !pilhaTeclas.includes(k)) pilhaTeclas.push(k);
+  if (estado === 'menu') return;
+  if (k === ' ' && !e.repeat && estado === 'jogando') colocarBomba();
+  if (k === 'escape') voltarMenu();
+  if (k === 'r' && estado !== 'jogando') iniciarFase(jogo.faseIndex);
+  if (k === 'enter' && estado === 'venceu') {
+    if (jogo.faseIndex + 1 < FASES.length) iniciarFase(jogo.faseIndex + 1); else voltarMenu();
+  }
+});
+addEventListener('keyup', e => { pilhaTeclas = pilhaTeclas.filter(k => k !== e.key.toLowerCase()); });
+const direcaoInput = () => pilhaTeclas.length ? DIR_TECLAS[pilhaTeclas[pilhaTeclas.length - 1]] : null;
+
+function colocarBomba() {
+  const j = jogo.jogador, x = Math.round(j.x), y = Math.round(j.y);
+  if (jogo.bombas.filter(b => !b.explodiu).length >= maxBombas() || bombaEm(x, y) || jogo.mapa[y][x] !== 0) return;
+  jogo.bombas.push({ x, y, timer: 2.2, alcance: alcance(), explodiu: false });
+  som(200, 150, 0.08, 'square');
+}
+
+function explodir(b) {
+  b.explodiu = true;
+  const fogo = (x, y) => jogo.fogo.push({ x, y, vida: 0.5 });
+  fogo(b.x, b.y);
+  for (const d of DIRS4) {
+    for (let k = 1; k <= b.alcance; k++) {
+      const x = b.x + d.x * k, y = b.y + d.y * k, tile = jogo.mapa[y][x];
+      if (tile === 1) break;
+      fogo(x, y);
+      if (tile === 2) { danificarBau(x, y); break; }
+      const outra = bombaEm(x, y);
+      if (outra) outra.timer = Math.min(outra.timer, 0.08); // reação em cadeia!
+    }
+  }
+  som(160, 40, 0.4, 'sawtooth', 0, 0.15);
+}
+
+function danificarBau(x, y) {
+  const chave = `${x},${y}`, b = jogo.baus.get(chave);
+  if (!b) return;
+  b.hp--;
+  b.flash = 0.15;
+  if (b.hp > 0) { particulas(x, y, ['#fff', TIPOS_BAU[b.tipo].cor], 5); return; }
+  jogo.mapa[y][x] = 0;
+  jogo.baus.delete(chave);
+  particulas(x, y, [TIPOS_BAU[b.tipo].cor, TIPOS_BAU[b.tipo].tampa, '#ffe066']);
+  if (Math.random() < 0.15) jogo.itens.push({ x, y, tipo: pick(['bomba', 'fogo', 'raio']) });
+  else jogo.itens.push({ x, y, tipo: 'moeda', valor: rand(...TIPOS_BAU[b.tipo].moedas) });
+}
+
+function ferirJogador() {
+  const j = jogo.jogador;
+  if (j.invul > 0 || estado !== 'jogando') return;
+  j.vidas--;
+  j.invul = 2;
+  som(300, 80, 0.35, 'sawtooth');
+  if (j.vidas <= 0) {
+    estado = 'perdeu';
+    mostrarMensagem(`Ops! 💥 Suas vidas acabaram<br><small>Você ficou com as 🪙 ${jogo.moedasFase} moedas que pegou.<br>R: tentar de novo • Esc: menu</small>`);
+  }
+}
+
+function ganharMoedas(valor, x, y) {
+  save.moedas += valor;
+  jogo.moedasFase += valor;
+  salvar();
+  textoFlutuante(x, y, `+${valor}`);
+}
+
+function verificarPortal() {
+  if (!jogo.portal && jogo.monstros.every(m => m.morto)) {
+    jogo.portal = { x: 1, y: 1 };
+    avisar('🌀 Portal aberto! Volte para o começo');
+    [400, 600, 800].forEach((f, i) => som(f, f, 0.15, 'triangle', i * 0.1));
+  }
+}
+
+function vencer() {
+  estado = 'venceu';
+  const bonus = 20 + jogo.faseIndex * 15;
+  save.moedas += bonus;
+  if (jogo.faseIndex + 1 > save.faseLiberada && jogo.faseIndex + 1 < FASES.length) save.faseLiberada = jogo.faseIndex + 1;
+  salvar();
+  [523, 659, 784, 1047].forEach((f, i) => som(f, f * 1.01, 0.25, 'triangle', i * 0.12));
+  const ultima = jogo.faseIndex === FASES.length - 1;
+  mostrarMensagem(`${ultima ? '🏆 Você zerou o jogo!' : '🎉 Fase concluída!'}<br>
+    <small>Moedas na fase: 🪙 ${jogo.moedasFase} + bônus 🪙 ${bonus}<br>
+    ${ultima ? 'Enter: menu' : 'Enter: próxima fase'} • R: jogar de novo • Esc: menu</small>`);
+}
+
+function mostrarMensagem(html) {
+  $('mensagem').innerHTML = html;
+  $('mensagem').style.display = 'flex';
+}
+
+// ----- Atualização -----
+function atualizar(dt) {
+  const j = jogo.jogador;
+  jogo.tempo += dt;
+
+  if (estado === 'jogando') {
+    // jogador
+    if (!j.movendo) {
+      const d = direcaoInput();
+      if (d) {
+        j.dir = d;
+        if (livre(j.tx + d.x, j.ty + d.y)) { j.tx += d.x; j.ty += d.y; j.movendo = true; }
+      }
+    }
+    moverEntidade(j, dt, velocidade());
+    j.invul = Math.max(0, j.invul - dt);
+
+    // pegar itens
+    const jx = Math.round(j.x), jy = Math.round(j.y);
+    jogo.itens = jogo.itens.filter(it => {
+      if (it.x !== jx || it.y !== jy) return true;
+      if (it.tipo === 'moeda') { ganharMoedas(it.valor, it.x, it.y); som(988, 1319, 0.1); }
+      else {
+        if (it.tipo === 'bomba') { j.extraBombas++; textoFlutuante(it.x, it.y, '+1 💣', '#fff'); }
+        if (it.tipo === 'fogo') { j.extraAlcance++; textoFlutuante(it.x, it.y, '+1 🔥', '#fff'); }
+        if (it.tipo === 'raio') { j.extraVel++; textoFlutuante(it.x, it.y, '+1 ⚡', '#fff'); }
+        [660, 880, 1100].forEach((f, i) => som(f, f, 0.08, 'triangle', i * 0.06));
+      }
+      return false;
+    });
+
+    // portal
+    if (jogo.portal && !j.movendo && jx === jogo.portal.x && jy === jogo.portal.y) vencer();
+  }
+
+  // bombas
+  for (const b of jogo.bombas) {
+    b.timer -= dt;
+    if (b.timer <= 0 && !b.explodiu) explodir(b);
+  }
+  jogo.bombas = jogo.bombas.filter(b => !b.explodiu);
+
+  // fogo
+  jogo.fogo.forEach(f => f.vida -= dt);
+  jogo.fogo = jogo.fogo.filter(f => f.vida > 0);
+  const temFogo = new Set(jogo.fogo.map(f => `${f.x},${f.y}`));
+
+  // monstros
+  for (const m of jogo.monstros) {
+    if (m.morto) continue;
+    m.hit = Math.max(0, m.hit - dt);
+    if (!m.movendo) {
+      m.espera -= dt;
+      if (m.espera <= 0) {
+        const opcoes = DIRS4.filter(d => livre(m.tx + d.x, m.ty + d.y));
+        if (opcoes.length) {
+          const continuar = opcoes.find(o => o.x === m.dir.x && o.y === m.dir.y);
+          const d = continuar && Math.random() < 0.75 ? continuar : pick(opcoes);
+          m.dir = d; m.tx += d.x; m.ty += d.y; m.movendo = true;
+        } else m.espera = 0.3;
+      }
+    }
+    moverEntidade(m, dt, TIPOS_MONSTRO[m.tipo].vel);
+
+    const mx = Math.round(m.x), my = Math.round(m.y);
+    if (m.hit <= 0 && temFogo.has(`${mx},${my}`)) {
+      m.hp--;
+      m.hit = 0.6;
+      if (m.hp <= 0) {
+        m.morto = true;
+        particulas(mx, my, [TIPOS_MONSTRO[m.tipo].cor, '#fff', '#ffe066'], 16);
+        ganharMoedas(TIPOS_MONSTRO[m.tipo].moedas, mx, my);
+        som(700, 200, 0.25, 'square');
+        verificarPortal();
+      }
+    }
+    if (!m.morto && Math.hypot(m.x - j.x, m.y - j.y) < 0.7) ferirJogador();
+  }
+
+  if (temFogo.has(`${Math.round(j.x)},${Math.round(j.y)}`)) ferirJogador();
+
+  // efeitos
+  for (const b of jogo.baus.values()) b.flash = Math.max(0, b.flash - dt);
+  for (const p of jogo.particulas) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 300 * dt; p.vida -= dt; }
+  jogo.particulas = jogo.particulas.filter(p => p.vida > 0);
+  jogo.textos.forEach(t => t.vida -= dt);
+  jogo.textos = jogo.textos.filter(t => t.vida > 0);
+  if (jogo.aviso && (jogo.aviso.vida -= dt) <= 0) jogo.aviso = null;
+}
+
+// ----- Desenho -----
+function desenhar() {
+  const t = jogo.tempo, f = jogo.fase;
+
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    ctx.fillStyle = f.chao[(x + y) % 2];
+    ctx.fillRect(x * T, y * T, T, T);
+  }
+
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    const tile = jogo.mapa[y][x], px = x * T, py = y * T;
+    if (tile === 1) {
+      ctx.fillStyle = f.parede;
+      ctx.beginPath(); ctx.roundRect(px + 2, py + 2, T - 4, T - 4, 8); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.2)';
+      ctx.beginPath(); ctx.roundRect(px + 6, py + 5, T - 12, 9, 4); ctx.fill();
+    } else if (tile === 2) {
+      desenharBau(px, py, jogo.baus.get(`${x},${y}`));
+    }
+  }
+
+  if (jogo.portal) {
+    const cx = jogo.portal.x * T + T / 2, cy = jogo.portal.y * T + T / 2;
+    for (let i = 0; i < 3; i++) {
+      ctx.strokeStyle = ['#b48cff', '#ff8fab', '#8fd3ff'][i];
+      ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(cx, cy, T * (0.18 + i * 0.1), t * (3 + i) + i, t * (3 + i) + i + Math.PI * 1.3); ctx.stroke();
+    }
+  }
+
+  for (const it of jogo.itens) {
+    const cx = it.x * T + T / 2, cy = it.y * T + T / 2 + Math.sin(t * 4 + it.x) * 3;
+    if (it.tipo === 'moeda') {
+      ctx.fillStyle = '#ffcf3f'; ctx.strokeStyle = '#c9971a'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(cx, cy, T * 0.18 * Math.abs(Math.cos(t * 3)) + 2, T * 0.18, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    } else {
+      ctx.fillStyle = '#fff'; ctx.strokeStyle = '#b48cff'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.roundRect(cx - T * 0.3, cy - T * 0.3, T * 0.6, T * 0.6, 8); ctx.fill(); ctx.stroke();
+      ctx.font = `${T * 0.4}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText({ bomba: '💣', fogo: '🔥', raio: '⚡' }[it.tipo], cx, cy + 1);
+    }
+  }
+
+  for (const b of jogo.bombas) desenharBomba(b, t);
+
+  for (const fg of jogo.fogo) {
+    const a = Math.min(1, fg.vida * 3), px = fg.x * T, py = fg.y * T;
+    ctx.fillStyle = `rgba(255,140,60,${a})`;
+    ctx.beginPath(); ctx.roundRect(px + 3, py + 3, T - 6, T - 6, 12); ctx.fill();
+    ctx.fillStyle = `rgba(255,230,120,${a})`;
+    ctx.beginPath(); ctx.arc(px + T / 2, py + T / 2, T * 0.22, 0, Math.PI * 2); ctx.fill();
+  }
+
+  for (const m of jogo.monstros) {
+    if (!m.morto) desenharMonstro(ctx, m, m.x * T + T / 2, m.y * T + T / 2, T * 0.85, t);
+  }
+
+  const j = jogo.jogador;
+  if (!(j.invul > 0 && Math.floor(j.invul * 12) % 2)) {
+    desenharHeroi(ctx, jogo.heroi, j.x * T + T / 2, j.y * T + T / 2, T * 0.85, { t, andando: j.movendo, dir: j.dir });
+  }
+
+  for (const p of jogo.particulas) {
+    ctx.globalAlpha = Math.max(0, p.vida / 0.7);
+    ctx.fillStyle = p.cor;
+    ctx.fillRect(p.x - 3, p.y - 3, 6, 6);
+  }
+  ctx.globalAlpha = 1;
+
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const tx of jogo.textos) {
+    ctx.globalAlpha = tx.vida;
+    ctx.font = 'bold 18px system-ui';
+    ctx.lineWidth = 4; ctx.strokeStyle = '#4a3b5c';
+    const y = tx.y * T + T / 2 - (1 - tx.vida) * 30;
+    ctx.strokeText(tx.txt, tx.x * T + T / 2, y);
+    ctx.fillStyle = tx.cor; ctx.fillText(tx.txt, tx.x * T + T / 2, y);
+  }
+  ctx.globalAlpha = 1;
+
+  if (jogo.aviso) {
+    ctx.globalAlpha = Math.min(1, jogo.aviso.vida * 2);
+    ctx.fillStyle = 'rgba(36,27,61,0.75)';
+    ctx.beginPath(); ctx.roundRect(tela.width / 2 - 220, 14, 440, 44, 14); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 20px system-ui';
+    ctx.fillText(jogo.aviso.txt, tela.width / 2, 37);
+    ctx.globalAlpha = 1;
+  }
+}
+
+function desenharBau(px, py, b) {
+  const tipo = TIPOS_BAU[b.tipo], m = 5;
+  ctx.lineWidth = 2; ctx.strokeStyle = '#5a3d2b';
+  ctx.fillStyle = b.flash > 0 ? '#fff' : tipo.cor;
+  ctx.beginPath(); ctx.roundRect(px + m, py + m + 6, T - 2 * m, T - 2 * m - 6, 6); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = b.flash > 0 ? '#fff' : tipo.tampa;
+  ctx.beginPath(); ctx.roundRect(px + m, py + m, T - 2 * m, 15, 6); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#ffe066';
+  ctx.beginPath(); ctx.roundRect(px + T / 2 - 4, py + m + 10, 8, 10, 2); ctx.fill(); ctx.stroke();
+  if (b.max > 1) {
+    for (let i = 0; i < b.max; i++) {
+      ctx.fillStyle = i < b.hp ? '#ff5e7e' : 'rgba(0,0,0,0.2)';
+      ctx.beginPath(); ctx.arc(px + T / 2 + (i - (b.max - 1) / 2) * 9, py + T - 10, 3, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+}
+
+function desenharBomba(b, t) {
+  const cx = b.x * T + T / 2, cy = b.y * T + T / 2;
+  const pulso = 1 + Math.sin(t * (b.timer < 0.8 ? 30 : 10)) * 0.07;
+  ctx.save();
+  ctx.translate(cx, cy + 2);
+  ctx.scale(pulso, pulso);
+  ctx.fillStyle = b.timer < 0.8 && Math.floor(t * 10) % 2 ? '#ff5e7e' : '#3b3355';
+  ctx.beginPath(); ctx.arc(0, 0, T * 0.3, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.35)';
+  ctx.beginPath(); ctx.arc(-T * 0.1, -T * 0.1, T * 0.07, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#c9a26b'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(T * 0.12, -T * 0.22); ctx.quadraticCurveTo(T * 0.2, -T * 0.38, T * 0.3, -T * 0.36); ctx.stroke();
+  ctx.fillStyle = Math.floor(t * 12) % 2 ? '#ffb000' : '#ff5e3a';
+  ctx.beginPath(); ctx.arc(T * 0.31, -T * 0.37, 4, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+function atualizarHud() {
+  const j = jogo.jogador;
+  const vivos = jogo.monstros.filter(m => !m.morto).length;
+  $('hud').innerHTML =
+    `<span>${jogo.fase.nome}</span>
+     <span>${'❤️'.repeat(Math.max(0, j.vidas)) || '💔'}</span>
+     <span>🪙 ${save.moedas}</span>
+     <span>💣${maxBombas()} 🔥${alcance()} ⚡${Math.min(7, jogo.heroi.vel + j.extraVel)}</span>
+     <span>${vivos ? `👾 ${vivos} restantes` : '🌀 Vá ao portal!'}</span>`;
+}
+
+// ----- Loop -----
+let ultimo = performance.now();
+function loop(agora) {
+  const dt = Math.min((agora - ultimo) / 1000, 0.05);
+  ultimo = agora;
+  if (jogo) {
+    atualizar(dt);
+    desenhar();
+    atualizarHud();
+  }
+  requestAnimationFrame(loop);
+}
+
+salvar();
+mostrarAba('fases');
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
