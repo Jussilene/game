@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ilha da Bolinha 3D</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { overflow: hidden; font-family: system-ui, sans-serif; background: #bfe9ff; color: #5a4a7a; }
+  .caixa {
+    background: rgba(255,255,255,0.88); border-radius: 16px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+  }
+  #hud { position: fixed; top: 16px; left: 16px; padding: 10px 18px; font-size: 1.15rem; font-weight: bold; display: none; }
+  #nomeFase { font-size: 0.9rem; opacity: 0.75; margin-bottom: 2px; }
+  #dica {
+    position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+    padding: 8px 16px; font-size: 0.95rem; text-align: center; display: none; max-width: 90vw;
+  }
+  #mensagem, #menu {
+    position: fixed; inset: 0; display: none;
+    flex-direction: column; align-items: center; justify-content: center; text-align: center;
+  }
+  #mensagem { background: rgba(255,240,250,0.6); font-size: 2rem; font-weight: bold; line-height: 1.6; }
+  #mensagem small { font-size: 1.1rem; font-weight: normal; }
+  #menu { background: rgba(255,255,255,0.25); }
+  #menu .caixa { padding: 28px 36px; }
+  #menu h1 { font-size: 2.4rem; margin-bottom: 4px; }
+  #menu p { margin-bottom: 18px; }
+  #listaFases { display: flex; flex-direction: column; gap: 10px; }
+  #listaFases button {
+    font: inherit; font-size: 1.1rem; font-weight: bold; color: #5a4a7a;
+    border: none; border-radius: 12px; padding: 12px 20px; cursor: pointer;
+    background: #ffe7a3; transition: transform 0.1s;
+    display: flex; justify-content: space-between; gap: 24px;
+  }
+  #listaFases button:hover:not(:disabled) { transform: scale(1.04); background: #ffd966; }
+  #listaFases button:disabled { background: #e6e1ee; color: #a89fb8; cursor: not-allowed; }
+  #listaFases .recorde { font-weight: normal; font-size: 0.95rem; }
+  .mini { margin-top: 16px; font-size: 0.85rem; opacity: 0.7; }
+</style>
+</head>
+<body>
+  <div id="hud" class="caixa">
+    <div id="nomeFase"></div>
+    ⭐ <span id="contador">0</span>/<span id="total">0</span> &nbsp; <span id="vidas"></span> &nbsp; ⏱️ <span id="tempo">0</span>s
+  </div>
+  <div id="dica" class="caixa"></div>
+  <div id="mensagem"></div>
+  <div id="menu">
+    <div class="caixa">
+      <h1>🐥 Ilha da Bolinha</h1>
+      <p>Escolha uma fase</p>
+      <div id="listaFases"></div>
+      <p class="mini">Mover: W A S D / setas • Pular: Espaço • Menu: Esc • Recomeçar: R</p>
+    </div>
+  </div>
+
+<script type="importmap">
+  { "imports": { "three": "https://unpkg.com/three@0.170.0/build/three.module.js" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+// =====================================================================
+//  CONFIGURAÇÃO DAS FASES  —  edite aqui para mudar ou criar fases!
+//  Cada fase é um objeto. Para criar uma nova, copie um bloco { ... },
+//  cole no fim da lista e mude os valores.
+//    tamanho            : raio da ilha (padrão 14 — quanto maior, maior o mundo)
+//    ceu / grama / agua : cores (formato 0xRRGGBB)
+//    estrelasChao       : estrelas na altura normal
+//    estrelasAltas      : estrelas no alto (precisa pular)
+//    plataformas        : x, z = posição | r = raio | h = altura
+//                         mover = quanto sobe e desce (0 = parada)
+//    estrelaNasPlataformas : coloca uma estrela em cima de cada plataforma
+//    inimigos / velInimigo : quantidade e velocidade das joaninhas
+// =====================================================================
+const FASES = [
+  {
+    nome: 'Ilha Florida',
+    descricao: 'Pegue todas as estrelas! Pule (Espaço) para alcançar as do alto.',
+    ceu: 0xbfe9ff, grama: 0x9be37a, agua: 0x7fd3f7,
+    arvores: 9, flores: 50,
+    estrelasChao: 6, estrelasAltas: 2,
+    plataformas: [],
+    inimigos: 0,
+  },
+  {
+    nome: 'Ilha das Plataformas',
+    descricao: 'Suba pulando de plataforma em plataforma para pegar as estrelas lá em cima!',
+    ceu: 0xd9ccff, grama: 0xb6e88a, agua: 0x9fb8ff,
+    arvores: 5, flores: 40,
+    estrelasChao: 3, estrelasAltas: 0,
+    plataformas: [
+      { x: 4,    z: 2,    r: 1.3, h: 1.0 },
+      { x: 6.5,  z: -1.5, r: 1.2, h: 2.1 },
+      { x: 4.5,  z: -5,   r: 1.2, h: 3.2 },
+      { x: 0.5,  z: -6.5, r: 1.4, h: 4.3 },
+      { x: -5,   z: 3,    r: 1.5, h: 1.2 },
+      { x: -7.5, z: -0.5, r: 1.2, h: 2.4 },
+    ],
+    estrelaNasPlataformas: true,
+    inimigos: 0,
+  },
+  {
+    nome: 'Vale das Joaninhas',
+    descricao: 'Cuidado com as joaninhas! Pule em cima delas para derrotá-las.',
+    ceu: 0xffe0ec, grama: 0x8fdc9a, agua: 0x8fd8e8,
+    arvores: 7, flores: 60,
+    estrelasChao: 8, estrelasAltas: 2,
+    plataformas: [],
+    inimigos: 4, velInimigo: 1.3,
+  },
+  {
+    nome: 'Pôr do Sol',
+    descricao: 'Plataformas que sobem e descem e joaninhas mais rápidas. Boa sorte!',
+    ceu: 0xffc39e, grama: 0x9bd17a, agua: 0xf2a6b8,
+    arvores: 5, flores: 40,
+    estrelasChao: 4, estrelasAltas: 0,
+    plataformas: [
+      { x: -4, z: 4,    r: 1.4, h: 1.2, mover: 0.6 },
+      { x: -7, z: 0.5,  r: 1.2, h: 2.3, mover: 0.8 },
+      { x: -5, z: -3.5, r: 1.2, h: 3.4, mover: 0.6 },
+      { x: 5,  z: 3,    r: 1.4, h: 1.3, mover: 0.8 },
+      { x: 7,  z: -1,   r: 1.2, h: 2.4, mover: 0.7 },
+    ],
+    estrelaNasPlataformas: true,
+    inimigos: 5, velInimigo: 1.7,
+  },
+  {
+    nome: 'A Grande Ilha',
+    descricao: 'Uma ilha enorme para explorar! Siga a setinha rosa até as estrelas. Rodinha do mouse = zoom.',
+    tamanho: 32,
+    ceu: 0xc4f0e0, grama: 0x8ed46f, agua: 0x6cc6e8,
+    arvores: 40, flores: 250,
+    estrelasChao: 12, estrelasAltas: 4,
+    plataformas: [
+      // torre em espiral num canto da ilha
+      { x: 18,  z: -14, r: 1.5, h: 1.0 },
+      { x: 21,  z: -11, r: 1.3, h: 2.1 },
+      { x: 24,  z: -14, r: 1.3, h: 3.2 },
+      { x: 21,  z: -17.5, r: 1.3, h: 4.3 },
+      { x: 17.5, z: -19, r: 1.6, h: 5.4 },
+      // plataformas que sobem e descem do outro lado
+      { x: -15, z: 12, r: 1.4, h: 1.2, mover: 0.6 },
+      { x: -18.5, z: 14.5, r: 1.3, h: 2.3, mover: 0.7 },
+      { x: -22, z: 12, r: 1.3, h: 3.3, mover: 0.6 },
+      // algumas soltas pelo caminho
+      { x: 0,   z: -20, r: 1.5, h: 1.1 },
+      { x: 12,  z: 18,  r: 1.5, h: 1.1 },
+    ],
+    estrelaNasPlataformas: true,
+    inimigos: 10, velInimigo: 1.5,
+  },
+];
+
+const VIDAS_POR_FASE = 3;
+
+// ================= Cena, câmera e renderizador =================
+let R = 14; // raio da ilha (muda em cada fase)
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xbfe9ff);
+scene.fog = new THREE.Fog(0xbfe9ff, 30, 70);
+
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 200);
+camera.position.set(0, 9, 12);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+// ================= Luzes =================
+scene.add(new THREE.HemisphereLight(0xffffff, 0xb0e0a0, 1.5));
+const sol = new THREE.DirectionalLight(0xffffff, 2);
+sol.position.set(10, 20, 8);
+sol.castShadow = true;
+sol.shadow.mapSize.set(2048, 2048);
+Object.assign(sol.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 60 });
+scene.add(sol, sol.target); // o sol acompanha a Bolinha, então as sombras funcionam em mundos grandes
+
+// ================= Ajudantes =================
+const mat = cor => new THREE.MeshToonMaterial({ color: cor }); // visual "desenho animado"
+function bola(raio, cor, x = 0, y = 0, z = 0) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(raio, 24, 16), mat(cor));
+  m.position.set(x, y, z);
+  m.castShadow = true;
+  return m;
+}
+
+// ================= Partes fixas: ilha, areia, água, nuvens =================
+// feitas com raio 1 e depois "esticadas" para o tamanho de cada fase
+const ilha = new THREE.Mesh(new THREE.CylinderGeometry(1, 0.94, 2, 128), mat(0x9be37a));
+ilha.position.y = -1;
+ilha.receiveShadow = true;
+scene.add(ilha);
+
+const areia = new THREE.Mesh(new THREE.CylinderGeometry(1, 0.97, 1.6, 128), mat(0xffe4a8));
+areia.position.y = -1.3;
+areia.receiveShadow = true;
+scene.add(areia);
+
+const agua = new THREE.Mesh(
+  new THREE.CircleGeometry(80, 64),
+  new THREE.MeshToonMaterial({ color: 0x7fd3f7, transparent: true, opacity: 0.9 })
+);
+agua.rotation.x = -Math.PI / 2;
+agua.position.y = -1.6;
+scene.add(agua);
+
+const nuvens = [];
+for (let i = 0; i < 7; i++) {
+  const nuvem = new THREE.Group();
+  const n = 3 + Math.floor(Math.random() * 3);
+  for (let j = 0; j < n; j++) {
+    const b = bola(0.8 + Math.random() * 0.7, 0xffffff, j * 1.1 - n * 0.5, Math.random() * 0.4, Math.random() * 0.6);
+    b.castShadow = false;
+    nuvem.add(b);
+  }
+  nuvem.position.set(Math.random() * 80 - 40, 9 + Math.random() * 4, Math.random() * 60 - 40);
+  nuvem.userData.vel = 0.3 + Math.random() * 0.5;
+  scene.add(nuvem);
+  nuvens.push(nuvem);
+}
+
+// ================= Personagem: a Bolinha =================
+const bolinha = new THREE.Group();
+const corpo = new THREE.Group(); // separado para poder "amassar" sem mexer nos pés
+bolinha.add(corpo);
+corpo.add(bola(0.6, 0xffd966, 0, 0.6, 0));
+
+for (const lado of [-1, 1]) {
+  corpo.add(bola(0.09, 0x222222, lado * 0.2, 0.72, 0.54));          // olho
+  corpo.add(bola(0.03, 0xffffff, lado * 0.2 + 0.03, 0.76, 0.62));   // brilho do olho
+  const bochecha = bola(0.09, 0xff9eb5, lado * 0.36, 0.55, 0.45);
+  bochecha.scale.z = 0.4;
+  corpo.add(bochecha);
+  const pe = bola(0.13, 0xffa94d, lado * 0.2, 0.06, 0.12);
+  pe.scale.set(1, 0.5, 1.4);
+  bolinha.add(pe);
+}
+
+const asas = [-1, 1].map(lado => {
+  const asa = bola(0.22, 0xffcf3f, lado * 0.58, 0.6, 0);
+  asa.scale.set(0.45, 1, 0.8);
+  corpo.add(asa);
+  return asa;
+});
+
+const bico = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.2, 10), mat(0xffa94d));
+bico.rotation.x = Math.PI / 2;
+bico.position.set(0, 0.6, 0.63);
+corpo.add(bico);
+
+const topete = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.3, 8), mat(0xffd966));
+topete.position.set(0, 1.28, 0);
+topete.rotation.z = 0.3;
+corpo.add(topete);
+
+scene.add(bolinha);
+
+// Setinha que aponta para a estrela mais próxima
+const bussola = new THREE.Group();
+const seta = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.45, 12), new THREE.MeshBasicMaterial({ color: 0xff6fa5 }));
+seta.rotation.x = Math.PI / 2; // aponta para frente
+seta.position.set(0, 0.15, 1.3);
+bussola.add(seta);
+scene.add(bussola);
+
+// Zoom com a rodinha do mouse
+let zoom = 1;
+addEventListener('wheel', e => {
+  zoom = Math.min(2.2, Math.max(0.6, zoom + e.deltaY * 0.001));
+});
+
+// ================= Coisas que mudam a cada fase =================
+const mundo = new THREE.Group(); // tudo da fase fica aqui dentro
+scene.add(mundo);
+
+let ocupados = [];    // lugares já usados (para não empilhar coisas)
+let arvores = [];     // para colisão
+let plataformas = [];
+let estrelas = [];
+let inimigos = [];
+
+function posLivre(distMin = 2, raioMax = R - 2, centroLivre = 3) {
+  for (let t = 0; t < 300; t++) {
+    const a = Math.random() * Math.PI * 2;
+    const r = Math.sqrt(Math.random()) * raioMax;
+    const x = Math.cos(a) * r, z = Math.sin(a) * r;
+    if (Math.hypot(x, z) < centroLivre) continue; // deixa o centro livre (onde a Bolinha nasce)
+    if (ocupados.every(o => Math.hypot(o.x - x, o.z - z) > o.r + distMin)) return { x, z };
+  }
+  return { x: 0, z: 6 };
+}
+
+// --- Árvore ---
+const coresCopa = [0x7ed957, 0x5cc98a, 0xffb3c7, 0xa8e06a];
+function criarArvore(i) {
+  const { x, z } = posLivre(2.5);
+  const arvore = new THREE.Group();
+  const tronco = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 1.4, 10), mat(0xa0714f));
+  tronco.position.y = 0.7;
+  tronco.castShadow = true;
+  const cor = coresCopa[i % coresCopa.length];
+  arvore.add(tronco, bola(1, cor, 0, 2, 0), bola(0.7, cor, 0.5, 1.7, 0.3), bola(0.6, cor, -0.45, 1.8, -0.2));
+  const escala = 0.8 + Math.random() * 0.5;
+  arvore.scale.setScalar(escala);
+  arvore.position.set(x, 0, z);
+  mundo.add(arvore);
+  const info = { x, z, r: 0.5 * escala };
+  arvores.push(info);
+  ocupados.push(info);
+}
+
+// --- Plataforma ---
+const coresPlataforma = [0xfff1f7, 0xe8dcff, 0xd7f5ff, 0xfff3c4];
+function criarPlataforma(def, i) {
+  const m = new THREE.Mesh(
+    new THREE.CylinderGeometry(def.r, def.r * 0.85, 0.5, 32),
+    mat(coresPlataforma[i % coresPlataforma.length])
+  );
+  m.castShadow = true;
+  m.receiveShadow = true;
+  m.position.set(def.x, def.h - 0.25, def.z);
+  mundo.add(m);
+  const p = { ...def, base: def.h, top: def.h, mover: def.mover || 0, fase: Math.random() * 6, mesh: m };
+  plataformas.push(p);
+  ocupados.push({ x: def.x, z: def.z, r: def.r });
+  return p;
+}
+
+// --- Estrela ---
+function formaEstrela(externo = 0.5, interno = 0.22) {
+  const s = new THREE.Shape();
+  for (let i = 0; i < 10; i++) {
+    const r = i % 2 ? interno : externo;
+    const a = (i * Math.PI) / 5 + Math.PI / 2;
+    const x = Math.cos(a) * r, y = Math.sin(a) * r;
+    i ? s.lineTo(x, y) : s.moveTo(x, y);
+  }
+  s.closePath();
+  return s;
+}
+const geoEstrela = new THREE.ExtrudeGeometry(formaEstrela(), {
+  depth: 0.16, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.05, bevelSegments: 2
+});
+geoEstrela.center();
+const matEstrela = new THREE.MeshToonMaterial({ color: 0xffd23f, emissive: 0x553300 });
+
+function criarEstrela(x, y, z, plataforma = null) {
+  const e = new THREE.Mesh(geoEstrela, matEstrela);
+  e.userData = { baseY: y, fase: Math.random() * 6, plataforma };
+  e.position.set(x, y, z);
+  e.castShadow = true;
+  mundo.add(e);
+  estrelas.push(e);
+}
+
+// --- Joaninha (inimigo) ---
+function criarJoaninha(cx, cz, raio, vel) {
+  const g = new THREE.Group();
+  const casco = bola(0.5, 0xff4d5e, 0, 0.32, 0);
+  casco.scale.set(1, 0.65, 1.1);
+  g.add(casco);
+  g.add(bola(0.24, 0x333344, 0, 0.28, 0.5)); // cabeça
+  for (const lado of [-1, 1]) {
+    g.add(bola(0.07, 0xffffff, lado * 0.1, 0.36, 0.68));   // olho
+    g.add(bola(0.035, 0x111111, lado * 0.1, 0.37, 0.74));  // pupila
+  }
+  // pintinhas pretas em cima do casco
+  for (const [px, pz] of [[0.2, 0.05], [-0.2, 0.05], [0.18, -0.28], [-0.18, -0.28], [0, -0.05]]) {
+    const py = 0.32 + 0.325 * Math.sqrt(Math.max(0, 1 - (px / 0.5) ** 2 - (pz / 0.55) ** 2));
+    const pinta = bola(0.08, 0x222222, px, py, pz);
+    pinta.scale.y = 0.4;
+    g.add(pinta);
+  }
+  mundo.add(g);
+  inimigos.push({ g, cx, cz, raio, vel, ang: Math.random() * Math.PI * 2, morto: 0 });
+}
+
+// ================= Partículas (confete) =================
+const particulas = [];
+const geoParticula = new THREE.SphereGeometry(0.08, 8, 6);
+const coresConfete = [0xffd23f, 0xff8fab, 0xc8a2ff, 0x7fd3f7];
+function estourar(pos, cores = coresConfete) {
+  for (let i = 0; i < 16; i++) {
+    const p = new THREE.Mesh(geoParticula, new THREE.MeshBasicMaterial({ color: cores[i % cores.length], transparent: true }));
+    p.position.copy(pos);
+    p.userData.v = new THREE.Vector3((Math.random() - 0.5) * 6, Math.random() * 5 + 2, (Math.random() - 0.5) * 6);
+    p.userData.vida = 1;
+    scene.add(p);
+    particulas.push(p);
+  }
+}
+
+// ================= Sons (gerados pelo navegador, sem arquivos) =================
+let audio;
+function som(f1, f2, dur = 0.15, tipo = 'sine', atraso = 0) {
+  try {
+    audio ??= new AudioContext();
+    const o = audio.createOscillator(), g = audio.createGain();
+    const t = audio.currentTime + atraso;
+    o.type = tipo;
+    o.frequency.setValueAtTime(f1, t);
+    o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    g.gain.setValueAtTime(0.15, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g).connect(audio.destination);
+    o.start(t);
+    o.stop(t + dur);
+  } catch { /* sem som, tudo bem */ }
+}
+
+// ================= Progresso salvo =================
+let faseLiberada = Number(localStorage.getItem('bolinhaFaseLiberada') || 0);
+let recordes = JSON.parse(localStorage.getItem('bolinhaRecordes') || '{}');
+
+// ================= Estado do jogo =================
+const el = id => document.getElementById(id);
+let estado = 'menu'; // 'menu' | 'jogando' | 'venceu' | 'perdeu'
+let faseAtual = 0;
+let pegas = 0, tempo = 0, vidas = VIDAS_POR_FASE;
+let vy = 0, noChao = true, angulo = 0, passo = 0, amassado = 0;
+let invencivel = 0, kx = 0, kz = 0; // empurrão ao levar dano
+const teclas = {};
+
+function montarFase(i) {
+  faseAtual = i;
+  const f = FASES[i];
+
+  mundo.clear();
+  ocupados = []; arvores = []; plataformas = []; estrelas = []; inimigos = [];
+
+  R = f.tamanho || 14;
+  ilha.scale.set(R, 1, R);
+  areia.scale.set(R + 0.8, 1, R + 0.8);
+  agua.scale.setScalar(Math.max(1, R / 14));
+  scene.fog.far = Math.max(70, R * 3);
+
+  scene.background.set(f.ceu);
+  scene.fog.color.set(f.ceu);
+  ilha.material.color.set(f.grama);
+  agua.material.color.set(f.agua);
+
+  f.plataformas.forEach(criarPlataforma);
+  for (let j = 0; j < f.arvores; j++) criarArvore(j);
+
+  const coresFlor = [0xff8fab, 0xffffff, 0xc8a2ff, 0xffd166];
+  for (let j = 0; j < f.flores; j++) {
+    const { x, z } = posLivre(0.3, R - 1);
+    const flor = bola(0.12, coresFlor[j % coresFlor.length], x, 0.08, z);
+    flor.castShadow = false;
+    mundo.add(flor);
+  }
+
+  if (f.estrelaNasPlataformas) plataformas.forEach(p => criarEstrela(p.x, p.top + 1, p.z, p));
+  for (let j = 0; j < f.estrelasChao; j++) { const { x, z } = posLivre(1.5, R - 2.5); criarEstrela(x, 1.0, z); }
+  for (let j = 0; j < f.estrelasAltas; j++) { const { x, z } = posLivre(1.5, R - 2.5); criarEstrela(x, 2.8, z); }
+
+  for (let j = 0; j < (f.inimigos || 0); j++) {
+    const { x, z } = posLivre(1, R - 5, 5);
+    const vel = (f.velInimigo || 1.2) * (Math.random() < 0.5 ? -1 : 1);
+    criarJoaninha(x, z, 1.5 + Math.random() * 1.5, vel);
+  }
+
+  // reinicia a Bolinha
+  bolinha.position.set(0, 0, 0);
+  bolinha.visible = true;
+  vy = 0; noChao = true; kx = 0; kz = 0; invencivel = 0;
+  pegas = 0; tempo = 0; vidas = VIDAS_POR_FASE;
+
+  el('nomeFase').textContent = `Fase ${i + 1}: ${f.nome}`;
+  el('total').textContent = estrelas.length;
+  el('contador').textContent = 0;
+  el('dica').textContent = f.descricao;
+  atualizarVidas();
+}
+
+function atualizarVidas() {
+  el('vidas').textContent = vidas > 0 ? '❤️'.repeat(vidas) : '💔';
+}
+
+function jogarFase(i) {
+  montarFase(i);
+  estado = 'jogando';
+  el('menu').style.display = 'none';
+  el('mensagem').style.display = 'none';
+  el('hud').style.display = 'block';
+  el('dica').style.display = 'block';
+}
+
+function abrirMenu() {
+  estado = 'menu';
+  el('mensagem').style.display = 'none';
+  el('hud').style.display = 'none';
+  el('dica').style.display = 'none';
+  const lista = el('listaFases');
+  lista.innerHTML = '';
+  FASES.forEach((f, i) => {
+    const b = document.createElement('button');
+    const liberada = i <= faseLiberada;
+    const rec = recordes[i] ? `🏆 ${recordes[i].toFixed(1)}s` : '';
+    b.innerHTML = `<span>${liberada ? '' : '🔒 '}Fase ${i + 1}: ${f.nome}</span><span class="recorde">${rec}</span>`;
+    b.disabled = !liberada;
+    b.onclick = () => jogarFase(i);
+    lista.appendChild(b);
+  });
+  el('menu').style.display = 'flex';
+}
+
+function mostrarMensagem(html) {
+  el('mensagem').innerHTML = html;
+  el('mensagem').style.display = 'flex';
+}
+
+function vencer() {
+  estado = 'venceu';
+  const novoRecorde = !recordes[faseAtual] || tempo < recordes[faseAtual];
+  if (novoRecorde) recordes[faseAtual] = tempo;
+  localStorage.setItem('bolinhaRecordes', JSON.stringify(recordes));
+  if (faseAtual + 1 > faseLiberada && faseAtual + 1 < FASES.length) {
+    faseLiberada = faseAtual + 1;
+    localStorage.setItem('bolinhaFaseLiberada', faseLiberada);
+  }
+  [523, 659, 784, 1047].forEach((f, i) => som(f, f * 1.01, 0.25, 'triangle', i * 0.12));
+
+  const ultima = faseAtual === FASES.length - 1;
+  mostrarMensagem(
+    (ultima ? '🏆 Você zerou o jogo! 🏆' : '🎉 Fase concluída! 🎉') +
+    `<br>Tempo: ${tempo.toFixed(1)}s ${novoRecorde ? '(novo recorde!)' : ''}<br>` +
+    `<small>${ultima ? 'Enter: voltar ao menu' : 'Enter: próxima fase'} • R: jogar de novo • Esc: menu</small>`
+  );
+}
+
+function perder() {
+  estado = 'perdeu';
+  som(400, 100, 0.6, 'sawtooth');
+  mostrarMensagem('Ops! 🐞 Suas vidas acabaram<br><small>R: tentar de novo • Esc: menu</small>');
+}
+
+// ================= Controles =================
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  teclas[k] = true;
+  if (k === ' ') { e.preventDefault(); if (!e.repeat) pular(); }
+  if (k === 'escape') abrirMenu();
+  if (k === 'r' && estado !== 'menu') jogarFase(faseAtual);
+  if (k === 'enter' && estado === 'venceu') {
+    if (faseAtual + 1 < FASES.length) jogarFase(faseAtual + 1);
+    else abrirMenu();
+  }
+});
+addEventListener('keyup', e => { teclas[e.key.toLowerCase()] = false; });
+
+function pular() {
+  if (noChao && estado === 'jogando') {
+    vy = 9;
+    noChao = false;
+    som(400, 800, 0.15, 'triangle');
+  }
+}
+
+// Altura do "chão" embaixo da Bolinha (ilha = 0, ou topo de uma plataforma)
+function alturaChao() {
+  let h = 0;
+  const { x, y, z } = bolinha.position;
+  for (const p of plataformas) {
+    if (Math.hypot(x - p.x, z - p.z) < p.r + 0.25 && y >= p.top - 0.4) h = Math.max(h, p.top);
+  }
+  return h;
+}
+
+// ================= Loop principal =================
+const relogio = new THREE.Clock();
+const alvoCamera = new THREE.Vector3();
+
+function loop() {
+  const dt = Math.min(relogio.getDelta(), 0.05);
+  const t = relogio.elapsedTime;
+  const jogando = estado === 'jogando';
+
+  // --- Plataformas que sobem e descem ---
+  for (const p of plataformas) {
+    if (p.mover) p.top = p.base + Math.sin(t * 0.9 + p.fase) * p.mover;
+    p.mesh.position.y = p.top - 0.25;
+  }
+
+  // --- Movimento ---
+  let dx = 0, dz = 0;
+  if (jogando) {
+    if (teclas['w'] || teclas['arrowup']) dz -= 1;
+    if (teclas['s'] || teclas['arrowdown']) dz += 1;
+    if (teclas['a'] || teclas['arrowleft']) dx -= 1;
+    if (teclas['d'] || teclas['arrowright']) dx += 1;
+  }
+  const movendo = dx !== 0 || dz !== 0;
+
+  if (movendo) {
+    const len = Math.hypot(dx, dz);
+    dx /= len; dz /= len;
+    bolinha.position.x += dx * 6 * dt;
+    bolinha.position.z += dz * 6 * dt;
+    let diff = Math.atan2(dx, dz) - angulo; // vira suavemente
+    diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+    angulo += diff * Math.min(1, dt * 12);
+    bolinha.rotation.y = angulo;
+    passo += dt * 14;
+  }
+
+  // empurrão (quando leva dano)
+  bolinha.position.x += kx * dt;
+  bolinha.position.z += kz * dt;
+  kx *= Math.max(0, 1 - dt * 6);
+  kz *= Math.max(0, 1 - dt * 6);
+
+  // --- Colisões laterais ---
+  const empurrarPara = (cx, cz, min) => {
+    const ox = bolinha.position.x - cx, oz = bolinha.position.z - cz;
+    const d = Math.hypot(ox, oz);
+    if (d < min && d > 0) {
+      bolinha.position.x = cx + (ox / d) * min;
+      bolinha.position.z = cz + (oz / d) * min;
+    }
+  };
+  for (const a of arvores) empurrarPara(a.x, a.z, a.r + 0.55);
+  for (const p of plataformas) {
+    const y = bolinha.position.y;
+    if (y < p.top - 0.4 && y + 1.2 > p.top - 0.5) empurrarPara(p.x, p.z, p.r + 0.5);
+  }
+
+  // não deixa cair da ilha
+  const dc = Math.hypot(bolinha.position.x, bolinha.position.z), limite = R - 0.7;
+  if (dc > limite) {
+    bolinha.position.x *= limite / dc;
+    bolinha.position.z *= limite / dc;
+  }
+
+  // --- Pulo, gravidade e plataformas ---
+  const chao = alturaChao();
+  if (noChao) {
+    if (bolinha.position.y - chao > 0.15) { noChao = false; vy = 0; } // saiu da beirada
+    else bolinha.position.y = chao;                                   // acompanha a plataforma
+  }
+  if (!noChao) {
+    vy -= 25 * dt;
+    bolinha.position.y += vy * dt;
+    if (vy <= 0 && bolinha.position.y <= chao) {
+      if (vy < -4) amassado = 1; // efeito de "amassar" ao cair
+      bolinha.position.y = chao;
+      vy = 0;
+      noChao = true;
+    }
+  }
+
+  // --- Animações da Bolinha ---
+  amassado = Math.max(0, amassado - dt * 5);
+  const respirar = movendo ? 0 : Math.sin(t * 3) * 0.03;
+  corpo.scale.set(1 + amassado * 0.25, 1 - amassado * 0.3 + respirar, 1 + amassado * 0.25);
+  corpo.position.y = movendo && noChao ? Math.abs(Math.sin(passo)) * 0.12 : corpo.position.y * 0.8;
+  asas.forEach((asa, i) => {
+    const lado = i ? -1 : 1;
+    const bater = !noChao ? Math.sin(t * 30) * 0.8 : movendo ? Math.sin(passo) * 0.4 : Math.sin(t * 2) * 0.1;
+    asa.rotation.z = lado * bater;
+  });
+  if (invencivel > 0) {
+    invencivel -= dt;
+    bolinha.visible = invencivel <= 0 || Math.floor(invencivel * 12) % 2 === 0; // pisca
+  }
+
+  // --- Estrelas ---
+  for (const e of estrelas) {
+    if (!e.visible) continue;
+    if (e.userData.plataforma) e.userData.baseY = e.userData.plataforma.top + 1;
+    e.rotation.y += dt * 2;
+    e.position.y = e.userData.baseY + Math.sin(t * 2 + e.userData.fase) * 0.2;
+    if (!jogando) continue;
+    const hx = e.position.x - bolinha.position.x;
+    const hz = e.position.z - bolinha.position.z;
+    const hy = e.position.y - (bolinha.position.y + 0.6);
+    if (Math.hypot(hx, hz) < 1.0 && Math.abs(hy) < 1.0) {
+      e.visible = false;
+      pegas++;
+      el('contador').textContent = pegas;
+      estourar(e.position);
+      som(880, 1760, 0.18);
+      if (pegas === estrelas.length) vencer();
+    }
+  }
+
+  // --- Setinha para a estrela mais próxima ---
+  let maisPerto = null, menorDist = Infinity;
+  for (const e of estrelas) {
+    if (!e.visible) continue;
+    const d = Math.hypot(e.position.x - bolinha.position.x, e.position.z - bolinha.position.z);
+    if (d < menorDist) { menorDist = d; maisPerto = e; }
+  }
+  bussola.visible = jogando && maisPerto !== null && menorDist > 5;
+  if (bussola.visible) {
+    bussola.position.copy(bolinha.position);
+    bussola.rotation.y = Math.atan2(maisPerto.position.x - bolinha.position.x, maisPerto.position.z - bolinha.position.z);
+    seta.position.z = 1.3 + Math.sin(t * 6) * 0.1; // "pulsa" para chamar atenção
+  }
+
+  // --- Sol segue a Bolinha (sombras sempre por perto) ---
+  const foco = estado === 'menu' ? new THREE.Vector3() : bolinha.position;
+  sol.position.set(foco.x + 10, 20, foco.z + 8);
+  sol.target.position.copy(foco);
+
+  // --- Joaninhas ---
+  for (const j of inimigos) {
+    if (!j.g.visible) continue;
+    if (j.morto > 0) { // animação de "achatada"
+      j.morto += dt;
+      j.g.scale.set(1 + j.morto, Math.max(0.05, 1 - j.morto * 4), 1 + j.morto);
+      if (j.morto > 0.5) j.g.visible = false;
+      continue;
+    }
+    j.ang += (j.vel / j.raio) * dt;
+    const x = j.cx + Math.cos(j.ang) * j.raio;
+    const z = j.cz + Math.sin(j.ang) * j.raio;
+    const sentido = Math.sign(j.vel);
+    j.g.position.set(x, Math.abs(Math.sin(t * 10 + j.ang)) * 0.06, z);
+    j.g.rotation.y = Math.atan2(-Math.sin(j.ang) * sentido, Math.cos(j.ang) * sentido);
+
+    if (!jogando) continue;
+    const hx = bolinha.position.x - x, hz = bolinha.position.z - z;
+    const hd = Math.hypot(hx, hz);
+    if (hd < 1.0 && bolinha.position.y < 0.9) {
+      if (vy < -1 && bolinha.position.y > 0.2) {
+        // pulou em cima: derrota a joaninha!
+        j.morto = 0.001;
+        vy = 8; noChao = false;
+        som(300, 120, 0.2, 'square');
+        estourar(new THREE.Vector3(x, 0.5, z), [0xff4d5e, 0x222222, 0xffffff]);
+      } else if (invencivel <= 0) {
+        // encostou: perde uma vida
+        vidas--;
+        atualizarVidas();
+        invencivel = 1.5;
+        const d = hd || 1;
+        kx = (hx / d) * 9; kz = (hz / d) * 9;
+        vy = 5; noChao = false;
+        som(200, 80, 0.3, 'sawtooth');
+        if (vidas <= 0) perder();
+      }
+    }
+  }
+
+  // --- Confetes ---
+  for (let i = particulas.length - 1; i >= 0; i--) {
+    const p = particulas[i];
+    p.userData.v.y -= 12 * dt;
+    p.position.addScaledVector(p.userData.v, dt);
+    p.userData.vida -= dt * 1.4;
+    p.material.opacity = Math.max(0, p.userData.vida);
+    if (p.userData.vida <= 0) {
+      scene.remove(p);
+      p.material.dispose();
+      particulas.splice(i, 1);
+    }
+  }
+
+  // --- Cenário ---
+  for (const n of nuvens) {
+    n.position.x += n.userData.vel * dt;
+    if (n.position.x > 45) n.position.x = -45;
+  }
+  agua.position.y = -1.6 + Math.sin(t) * 0.05;
+
+  // --- Tempo ---
+  if (jogando) {
+    tempo += dt;
+    el('tempo').textContent = Math.floor(tempo);
+  }
+
+  // --- Câmera ---
+  if (estado === 'menu') {
+    // no menu, a câmera gira em volta da ilha
+    camera.position.set(Math.sin(t * 0.15) * R * 1.7, R * 0.9, Math.cos(t * 0.15) * R * 1.7);
+    camera.lookAt(0, 0, 0);
+  } else {
+    alvoCamera.set(bolinha.position.x, bolinha.position.y * 0.5 + 9 * zoom, bolinha.position.z + 12 * zoom);
+    camera.position.lerp(alvoCamera, Math.min(1, dt * 4));
+    camera.lookAt(bolinha.position.x, bolinha.position.y * 0.5 + 0.8, bolinha.position.z);
+  }
+
+  renderer.render(scene, camera);
+  requestAnimationFrame(loop);
+}
+
+montarFase(0);
+abrirMenu();
+loop();
+</script>
+</body>
+</html>
